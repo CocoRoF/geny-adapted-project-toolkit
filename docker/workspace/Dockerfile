@@ -83,8 +83,7 @@ RUN apt-get update \
 # PIP_BREAK_SYSTEM_PACKAGES=1 makes plain `pip install X` work for
 # agents on Ubuntu 24.04 (PEP 668) — no --break-system-packages dance.
 ENV PIP_BREAK_SYSTEM_PACKAGES=1     MPLBACKEND=Agg
-RUN apt-get update  && apt-get install -y --no-install-recommends         fonts-noto-cjk         fonts-noto-color-emoji         fontconfig         jq         poppler-utils         ripgrep         zip  && fc-cache -f  && pip install --no-cache-dir --break-system-packages         beautifulsoup4         edit2docs         markdown         matplotlib         numpy         openpyxl         pandas         pillow         pypdf         python-docx         python-pptx         requests         tabulate  # Pre-build matplotlib's font cache so the first plot isn't slow.
- && python3 -c "import matplotlib.pyplot"  && apt-get clean  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji fontconfig jq poppler-utils ripgrep zip && fc-cache -f && pip install --no-cache-dir --break-system-packages beautifulsoup4 edit2docs markdown matplotlib numpy openpyxl pandas pillow pypdf python-docx python-pptx requests tabulate && python3 -c "import matplotlib.pyplot" && apt-get clean && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
 # Sanity — fail the build if the toolchain isn't importable.
 RUN python3 -c "import pptx, docx, openpyxl, pandas, matplotlib, edit2docs; print('toolchain OK', edit2docs.__version__)"
