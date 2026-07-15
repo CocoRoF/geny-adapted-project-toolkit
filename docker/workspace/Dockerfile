@@ -66,6 +66,29 @@ RUN apt-get update \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
+# ── Geny tool-ecosystem layer (2026-07-15) ─────────────────────────
+# Geny sessions bind-mount their workspace here and drive heavy work
+# through sandboxed Bash. Bake the toolchain those flows reach for so
+# a fresh workspace is productive in SECONDS (no per-workspace
+# `pip install` roundtrips) and Korean text renders correctly:
+#
+#   * CJK fonts (fonts-noto-cjk) — PPTX/matplotlib/render output with
+#     한국어 stays intact inside the container.
+#   * Document stack: python-pptx / python-docx / openpyxl / pypdf /
+#     Pillow / lxml — plus edit2docs itself, so Bash-driven flows can
+#     `python3 -c "from edit2docs import build_doc"` in-sandbox.
+#   * Data stack: numpy / pandas / matplotlib (+ font cache prebuilt).
+#   * CLI utilities: jq, ripgrep, zip, poppler-utils (pdftoppm).
+#
+# PIP_BREAK_SYSTEM_PACKAGES=1 makes plain `pip install X` work for
+# agents on Ubuntu 24.04 (PEP 668) — no --break-system-packages dance.
+ENV PIP_BREAK_SYSTEM_PACKAGES=1     MPLBACKEND=Agg
+RUN apt-get update  && apt-get install -y --no-install-recommends         fonts-noto-cjk         fonts-noto-color-emoji         fontconfig         jq         poppler-utils         ripgrep         zip  && fc-cache -f  && pip install --no-cache-dir --break-system-packages         beautifulsoup4         edit2docs         markdown         matplotlib         numpy         openpyxl         pandas         pillow         pypdf         python-docx         python-pptx         requests         tabulate  # Pre-build matplotlib's font cache so the first plot isn't slow.
+ && python3 -c "import matplotlib.pyplot"  && apt-get clean  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
+# Sanity — fail the build if the toolchain isn't importable.
+RUN python3 -c "import pptx, docx, openpyxl, pandas, matplotlib, edit2docs; print('toolchain OK', edit2docs.__version__)"
+
 # Sanity — fail the build if claude isn't reachable.
 RUN claude --version || (echo "claude CLI not installed correctly" && exit 1)
 
