@@ -64,6 +64,7 @@ export const ko: Record<keyof typeof en, string> = {
   "projects.create.error": "프로젝트를 만들지 못했습니다.",
 
   // --- workspaces ---
+  "workspace.kind.bind": "바인드",
   "workspace.status.creating": "생성 중…",
   "workspace.status.running": "실행 중",
   "workspace.status.paused": "일시중지",

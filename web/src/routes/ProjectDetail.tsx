@@ -478,6 +478,20 @@ export function ProjectDetail() {
                             {w.name}
                           </Link>
                         )}
+                        {/* Workspace generalization — a 'bind' workspace
+                            wraps an external host directory (e.g. a Geny
+                            session workspace): no repos/branches, so show
+                            the bound path instead of branch chips. */}
+                        {w.kind === "bind" ? (
+                          <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-fg-subtle">
+                            <code
+                              className="truncate text-fg-muted"
+                              title={w.worktree_path}
+                            >
+                              {w.worktree_path}
+                            </code>
+                          </div>
+                        ) : null}
                         {/* Phase N.5 — per-repo branch chips. The
                             workspace's identity is the name above;
                             this row shows WHAT is in it (which repos
@@ -509,6 +523,11 @@ export function ProjectDetail() {
                           </div>
                         ) : null}
                       </div>
+                      {w.kind === "bind" ? (
+                        <Badge tone="accent" className="text-[9px]">
+                          {t("workspace.kind.bind")}
+                        </Badge>
+                      ) : null}
                       <Badge tone={STATUS_TONE[w.status]}>
                         {isCreating ? (
                           <span className="inline-flex items-center gap-1">

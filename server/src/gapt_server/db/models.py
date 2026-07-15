@@ -328,6 +328,16 @@ class Workspace(Base):
     # the legacy branch column for existing rows so URLs / audit
     # trails stay intelligible.
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Workspace generalization (2026-07-15) — how `worktree_path` is
+    # interpreted:
+    #   'worktree' (default) — GAPT-owned git worktree/clone dir under the
+    #     shared /workspace root; created, cloned into, and REMOVED by GAPT.
+    #   'bind' — a caller-owned host directory (e.g. a Geny session's
+    #     workspace) bind-mounted at /workspace. GAPT never clones into it
+    #     and NEVER deletes it; archive only detaches.
+    kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="worktree"
+    )
     worktree_path: Mapped[str] = mapped_column(Text, nullable=False)
     sandbox_id: Mapped[str | None] = mapped_column(
         String(ULID_LEN), ForeignKey("sandboxes.id", ondelete="SET NULL")

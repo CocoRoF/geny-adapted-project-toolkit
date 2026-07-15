@@ -63,6 +63,7 @@ export const en = {
   "projects.create.error": "Could not create project.",
 
   // --- workspaces ---
+  "workspace.kind.bind": "bind",
   "workspace.status.creating": "Creating…",
   "workspace.status.running": "Running",
   "workspace.status.paused": "Paused",

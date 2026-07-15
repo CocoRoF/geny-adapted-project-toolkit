@@ -21,6 +21,9 @@ export interface WorkspaceResponse {
    *  field; per-repo branches live on ``selections`` now. */
   name: string;
   worktree_path: string;
+  /** Workspace generalization — 'worktree' (GAPT-owned clone dir) or
+   *  'bind' (caller-owned host dir, e.g. a Geny session workspace). */
+  kind: "worktree" | "bind";
   sandbox_id: string | null;
   status: WorkspaceStatus;
   last_activity_at: string;
@@ -39,6 +42,8 @@ export interface CreateWorkspaceInput {
   /** Omit / null for "every project repo at its default_branch". */
   selections?: WorkspaceRepoSelectionInput[] | null;
   worktree_path?: string;
+  /** 'bind' wraps an existing host dir (requires worktree_path). */
+  kind?: "worktree" | "bind";
 }
 
 export const listWorkspaces = (projectId: string): Promise<WorkspaceResponse[]> =>

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime  # noqa: TC003  — pydantic runtime introspection
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import PlainTextResponse
@@ -140,6 +140,10 @@ class CreateWorkspaceRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     selections: list[WorkspaceRepoSelectionRequest] | None = None
     worktree_path: str | None = Field(default=None, min_length=1, max_length=4096)
+    # Workspace generalization: 'worktree' (default, GAPT-owned clone dir)
+    # or 'bind' (caller-owned host dir — requires worktree_path under
+    # GAPT_BIND_WORKSPACE_ROOTS; no repos/clones; never deleted by GAPT).
+    kind: Literal["worktree", "bind"] = "worktree"
 
 
 class WorkspaceSelectionResponse(BaseModel):
@@ -160,6 +164,7 @@ class WorkspaceResponse(BaseModel):
     project_id: str
     name: str
     worktree_path: str
+    kind: str = "worktree"
     sandbox_id: str | None
     status: enums.WorkspaceStatus
     last_activity_at: datetime
@@ -173,6 +178,7 @@ class WorkspaceResponse(BaseModel):
             project_id=v.project_id,
             name=v.name,
             worktree_path=v.worktree_path,
+            kind=getattr(v, "kind", "worktree"),
             sandbox_id=v.sandbox_id,
             status=v.status,
             last_activity_at=v.last_activity_at,
@@ -263,6 +269,7 @@ async def create_workspace(
             name=payload.name,
             selections=selections,
             worktree_path=payload.worktree_path,
+            kind=payload.kind,
         )
         await db.commit()
     except ProjectError as exc:

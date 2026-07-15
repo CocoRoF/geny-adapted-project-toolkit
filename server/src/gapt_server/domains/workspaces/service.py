@@ -384,11 +384,59 @@ class WorkspaceView:
     # field; per-repo branches are surfaced via ``selections``.
     name: str
     worktree_path: str
+    # 'worktree' (GAPT-owned clone dir) | 'bind' (caller-owned host dir,
+    # e.g. a Geny session workspace — never cloned into, never deleted).
+    kind: str
     sandbox_id: str | None
     status: enums.WorkspaceStatus
     last_activity_at: datetime
     created_at: datetime
     selections: tuple[WorkspaceSelectionView, ...] = ()
+
+
+def _bind_roots() -> list[str]:
+    """Allowed roots for 'bind' workspaces (colon-separated env).
+
+    Empty (default) = bind workspaces DISABLED — a caller must opt the
+    deployment in by naming the exact host roots that may be wrapped
+    (e.g. the Geny agent-sessions volume). Prevents an API caller from
+    bind-mounting arbitrary host paths into a sandbox."""
+    raw = os.environ.get("GAPT_BIND_WORKSPACE_ROOTS", "").strip()
+    return [r for r in (p.strip().rstrip("/") for p in raw.split(":")) if r]
+
+
+def _validate_bind_dir(path: str) -> str:
+    """Validate a caller-owned bind directory. Returns the real path.
+
+    Rules: absolute; realpath must live under one of GAPT_BIND_WORKSPACE_ROOTS;
+    must pass the sandbox mount deny-list; must already exist as a directory
+    (docker would otherwise create it root-owned on the host)."""
+    from gapt_server.domains.sandbox import MountSpec, validate_mounts
+
+    if not path or not os.path.isabs(path):
+        raise WorkspaceError(
+            "workspace.bind_invalid_path", "bind workspaces need an absolute worktree_path"
+        )
+    roots = _bind_roots()
+    if not roots:
+        raise WorkspaceError(
+            "workspace.bind_disabled",
+            "bind workspaces are disabled — set GAPT_BIND_WORKSPACE_ROOTS",
+        )
+    real = os.path.realpath(path)
+    if not any(real == r or real.startswith(r + "/") for r in roots):
+        raise WorkspaceError(
+            "workspace.bind_outside_roots",
+            f"bind path {real!r} is outside GAPT_BIND_WORKSPACE_ROOTS",
+        )
+    validate_mounts((MountSpec(source=real, target="/workspace"),))
+    if not os.path.isdir(real):
+        raise WorkspaceError(
+            "workspace.bind_missing_dir",
+            f"bind path {real!r} does not exist (or is not visible to gapt-server "
+            "— mount it into the server container at the same path)",
+        )
+    return real
 
 
 def _view(
@@ -400,6 +448,7 @@ def _view(
         project_id=row.project_id,
         name=row.name,
         worktree_path=row.worktree_path,
+        kind=getattr(row, "kind", None) or "worktree",
         sandbox_id=row.sandbox_id,
         status=row.status,
         last_activity_at=row.last_activity_at,
@@ -526,6 +575,7 @@ class WorkspaceService:
         name: str,
         selections: list[WorkspaceRepoSelectionInput] | None = None,
         worktree_path: str | None = None,
+        kind: str = "worktree",
     ) -> WorkspaceView:
         """Phase N.5 — create a named workspace with explicit repo
         selections. ``name`` replaces the old single-branch identity;
@@ -605,13 +655,24 @@ class WorkspaceService:
                     ),
                 )
 
+        if kind not in ("worktree", "bind"):
+            raise WorkspaceError(
+                "workspace.invalid_kind", f"kind must be 'worktree' or 'bind', got {kind!r}"
+            )
         workspace_id = new_ulid()
-        worktree = worktree_path or f"/workspace/{project.slug}/{workspace_id}"
+        if kind == "bind":
+            # Caller-owned directory (e.g. a Geny session workspace) —
+            # validated against the deployment's explicit allowlist. No
+            # clone, no scaffold; the sandbox simply bind-mounts it.
+            worktree = _validate_bind_dir(worktree_path or "")
+        else:
+            worktree = worktree_path or f"/workspace/{project.slug}/{workspace_id}"
         row = models.Workspace(
             id=workspace_id,
             project_id=project_id,
             name=name,
             worktree_path=worktree,
+            kind=kind,
             status=enums.WorkspaceStatus.CREATING,
         )
         db.add(row)
@@ -640,6 +701,11 @@ class WorkspaceService:
             db, project_id=project_id
         )
         repo_rows_by_id = {r.id: r for r in repo_rows_all}
+        if kind == "bind":
+            # A bind workspace wraps an existing directory — repositories
+            # and clones are a worktree-kind concern. Force an empty
+            # selection so the clone orchestrator no-ops.
+            selections = []
         if selections is None:
             # Default: every active project repo at its default_branch
             # (empty string means "let the multi-clone fall back to
@@ -1594,7 +1660,11 @@ class WorkspaceService:
         # FS failure shouldn't block the user from rebuilding for the
         # same branch. Skipped entirely on the test path because the
         # injected `clone_runner` stub doesn't materialise real dirs.
-        if self._clone_is_default and worktree_path:
+        if (
+            getattr(row, "kind", "worktree") != "bind"
+            and self._clone_is_default
+            and worktree_path
+        ):
             # `remove_worktree` needs the project slug to locate the
             # bare. Fetching the project row is cheap (PK lookup) and
             # we already have the project_id from the workspace row.
